@@ -32,6 +32,7 @@ type StoredBook = {
   currentPage: number;
   totalPages: number;
   width: number;
+  fitWidth?: boolean;
   data: ArrayBuffer;
 };
 
@@ -41,6 +42,36 @@ const DB_NAME = "pdf-book-reader";
 const STORE_NAME = "books";
 const DB_VERSION = 1;
 const DEFAULT_WIDTH = 820;
+const PREFS_KEY = "pdf-book-reader:reader-prefs";
+
+type ReaderPrefs = {
+  width: number;
+  fitWidth: boolean;
+};
+
+const DEFAULT_PREFS: ReaderPrefs = { width: DEFAULT_WIDTH, fitWidth: true };
+
+function loadPrefs(): ReaderPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
+    return {
+      width: typeof parsed.width === "number" ? parsed.width : DEFAULT_WIDTH,
+      fitWidth: typeof parsed.fitWidth === "boolean" ? parsed.fitWidth : true,
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+function savePrefs(prefs: ReaderPrefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage failures (private mode, quota, etc.).
+  }
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -178,6 +209,7 @@ function App() {
     async (files: FileList | null) => {
       if (!files?.length) return;
       setIsImporting(true);
+      const prefs = loadPrefs();
       try {
         for (const file of Array.from(files)) {
           if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
@@ -204,7 +236,8 @@ function App() {
             updatedAt: Date.now(),
             currentPage: existing?.currentPage ?? 1,
             totalPages: pdf.numPages,
-            width: existing?.width ?? DEFAULT_WIDTH,
+            width: existing?.width ?? prefs.width,
+            fitWidth: existing?.fitWidth ?? prefs.fitWidth,
             data,
           });
           setActiveBookId(id);
@@ -465,9 +498,11 @@ function Reader({ bookId, onBack }: { bookId: string; onBack: () => void }) {
       const storedBook = await getBook(bookId);
       if (!storedBook || cancelled) return;
 
+      const prefs = loadPrefs();
       setBook(storedBook);
       setPage(storedBook.currentPage || 1);
-      setWidth(storedBook.width || DEFAULT_WIDTH);
+      setWidth(storedBook.width || prefs.width);
+      setFitWidth(storedBook.fitWidth ?? prefs.fitWidth);
 
       const loadedPdf = await pdfjsLib.getDocument({ data: storedBook.data.slice(0) }).promise;
       if (cancelled) return;
@@ -508,7 +543,9 @@ function Reader({ bookId, onBack }: { bookId: string; onBack: () => void }) {
         currentPage: page,
         totalPages: pdf.numPages,
         width,
+        fitWidth,
       });
+      savePrefs({ width, fitWidth });
     }, 250);
 
     return () => {
@@ -516,7 +553,7 @@ function Reader({ bookId, onBack }: { bookId: string; onBack: () => void }) {
         window.clearTimeout(saveTimerRef.current);
       }
     };
-  }, [book, page, pdf, width]);
+  }, [book, page, pdf, width, fitWidth]);
 
   const scrollToPage = useCallback(
     (nextPage: number) => {
