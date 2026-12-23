@@ -49,3 +49,34 @@ test("PDF3 bypasses writes and never caches failures or other origins", async ()
   await worker.request("https://external.invalid/asset");
   assert.equal(worker.entries.size, 0);
 });
+
+// Simulate an update on an origin shared with other apps. The cache store is disposable.
+test("PDF3 activation removes only this app's obsolete caches", async () => {
+  const handlers = {};
+  const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  const current = source.match(/^const CACHE = "(.+)";$/m)?.[1];
+  assert.ok(current);
+  const stores = new Map([
+    ["pdf-book-reader-v0", "obsolete responses"],
+    [current, "current responses"],
+    ["sibling-app-v9", "sibling pages"],
+    ["pdf-book-reader-viewer-v2", "similarly named sibling"],
+  ]);
+  let claimed = false;
+  runInNewContext(source, {
+    self: {
+      addEventListener(name, callback) { handlers[name] = callback; },
+      clients: { async claim() { claimed = true; } },
+    },
+    caches: {
+      async keys() { return [...stores.keys()]; },
+      async delete(name) { return stores.delete(name); },
+    },
+  });
+  let task;
+  handlers.activate({ waitUntil(promise) { task = promise; } });
+  assert.ok(task, "activate must wait for its cache work");
+  await task;
+  assert.deepEqual([...stores.values()], ["current responses", "sibling pages", "similarly named sibling"]);
+  assert.ok(claimed, "The updated worker must take over open pages");
+});

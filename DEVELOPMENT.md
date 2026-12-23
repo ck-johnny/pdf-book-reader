@@ -16,12 +16,14 @@ Use [the change workflow](AGENTS.md) before editing. Start with the affected IDs
 
 ## Verification
 
-See the [open offline issues and reproduction steps](TODO.md).
+See the [offline support record](TODO.md).
 
-Source baseline at `de5b7b4`. Two worker tests passed in isolation. Browser rendering and installed use remain unverified. Record subsequent results by ID with revision, environment, commands, observed outcomes and remaining gaps. Recheck affected behavior after changes.
+PDF3 on 2026-12-23, working tree based on `009300d`: the build and all three worker tests passed. In headless Chromium on one loopback origin shared with german2b1 and mark6-gen, a fresh install and an update from the previous worker kept sibling caches and their contents. The library page then opened with the server stopped. The previous worker failed the same sibling check. The deployed site, other browsers and PDF import and rendering were not checked.
+
+Source baseline at `de5b7b4`. Two worker tests passed in isolation. Browser rendering and installed use were unverified at that point. Record subsequent results by ID with revision, environment, commands, observed outcomes and remaining gaps. Recheck affected behavior after changes.
 
 Run `node --test tests/worker.test.mjs`, `npm run build` and `npm run preview`. Check actual PDF import, page rendering, reload, removal and offline behavior in a disposable browser profile. These are source-derived scenarios.
 
 ## Decisions
 
-File identity currently combines name, size and modification time. Investigate collisions before changing it. Worker activation currently removes unrelated cache names on the same origin. Treat this as a risk, not a requirement. Keep IDs stable. Explain intentional changes, replacements and compatibility effects with the affected requirement.
+File identity currently combines name, size and modification time. Investigate collisions before changing it. Other apps share the `ck-johnny.github.io` origin, so worker activation deletes only obsolete caches named `pdf-book-reader-v<number>`. Keep that naming when bumping the version. Keep IDs stable. Explain intentional changes, replacements and compatibility effects with the affected requirement.
